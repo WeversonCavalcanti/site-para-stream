@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#09090b">
+  <title>Cinema Room</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="page">
+    <section id="joinView" class="join-card" aria-labelledby="title">
+      <p class="eyebrow">CINEMA ROOM</p>
+      <h1 id="title">Assista junto. Compartilhe sua tela.</h1>
+      <p class="intro">Crie uma sala ou entre com um código. Não precisa de conta.</p>
+      <form id="joinForm">
+        <label>Seu apelido<input id="nick" maxlength="24" autocomplete="nickname" placeholder="Ex.: Ana" required></label>
+        <label>Código da sala<input id="roomId" maxlength="32" autocapitalize="none" autocomplete="off" placeholder="Ex.: filme-da-noite" required></label>
+        <button type="submit">Entrar na sala</button>
+        <p id="joinError" class="error" role="alert"></p>
+      </form>
+      <p class="hint">Quem compartilha escolhe a janela ou tela no próprio navegador.</p>
+    </section>
+
+    <section id="roomView" class="room hidden" aria-live="polite">
+      <header>
+        <div><p class="eyebrow">SALA</p><h1 id="roomTitle"></h1></div>
+        <div class="header-actions"><span id="memberCount" class="badge"></span><button id="leaveBtn" class="secondary">Sair</button></div>
+      </header>
+      <div class="notice"><span id="statusDot" class="dot"></span><span id="status">Conectando à sala…</span></div>
+      <section id="videos" class="videos" aria-label="Transmissões"></section>
+      <section class="controls">
+        <button id="shareBtn" class="share">Compartilhar tela</button>
+        <button id="stopBtn" class="secondary hidden">Parar transmissão</button>
+        <p>Para 1080p, escolha a tela/janela desejada no seletor do navegador. A qualidade final depende da rede e do navegador.</p>
+      </section>
+    </section>
+  </main>
+  <template id="videoTemplate">
+    <article class="video-card"><div class="video-wrap"><video autoplay playsinline></video><div class="empty-video">Aguardando transmissão</div></div><footer></footer></article>
+  </template>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
