@@ -10,7 +10,7 @@ const PORT = Number(process.env.PORT) || 3000;
 const MAX_ROOM_SIZE = Math.min(Math.max(Number(process.env.MAX_ROOM_SIZE) || 12, 2), 30);
 const rooms = new Map(); // roomId -> Map(socketId, nickname)
 
-app.use(express.static(path.join(__dirname, 'public')));
+app.use(express.static(__dirname));
 app.get('/config', (_req, res) => {
   const iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
   // TURN is essential in production for users behind restrictive networks.
