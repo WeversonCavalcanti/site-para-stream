@@ -4,10 +4,22 @@ Uma sala de cinema simples, sem cadastro: participantes entram com apelido e có
 
 ## Rodar localmente
 
-1. Instale Node.js 20 ou superior.
+1. Instale Node.js 20.12 ou superior.
 2. No diretório deste projeto, execute `npm install`.
 3. Execute `npm start`.
 4. Abra `http://localhost:3000` em dois navegadores/abas para testar.
+5. (Opcional) Copie `.env.example` para `.env` e preencha; o servidor carrega o arquivo sozinho.
+
+O site (HTML, CSS e JS do navegador) fica na pasta `public/`. Só ela é servida, então `server.js`, `package.json` e `.env` nunca ficam acessíveis pela internet.
+
+## Recursos
+
+- Vários participantes podem transmitir ao mesmo tempo; quem entra depois recebe as transmissões em andamento.
+- Parar a transmissão (pelo botão do site ou pelo do navegador) avisa todos na hora.
+- Botão de tela cheia em cada vídeo e "Ativar som" quando o navegador bloquear o áudio automático.
+- "Copiar convite" gera um link `?sala=...` que já preenche o código da sala.
+- Se a conexão com o servidor cair, o site volta sozinho para a mesma sala.
+- Para enviar o som do filme, marque "Compartilhar áudio" no seletor do navegador (funciona melhor no Chrome/Edge compartilhando uma aba).
 
 Para testar em outro dispositivo da rede, abra `http://IP-DO-SEU-PC:3000`. Em produção, hospede com HTTPS: navegadores exigem um contexto seguro para compartilhamento de tela (a exceção é `localhost`).
 
