@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#09090b">
+  <title>Cinema Room</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="page">
+    <section id="joinView" class="join-card" aria-labelledby="title">
+      <p class="eyebrow">CINEMA ROOM</p>
+      <h1 id="title">Assista junto. Compartilhe sua tela.</h1>
+      <p class="intro">Crie uma sala ou entre com um código. Não precisa de conta.</p>
+      <form id="joinForm">
+        <label>Seu apelido<input id="nick" maxlength="24" autocomplete="nickname" placeholder="Ex.: Ana" required></label>
+        <label>Código da sala<input id="roomId" maxlength="32" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="Ex.: filme-da-noite" required></label>
+        <button id="joinBtn" type="submit">Entrar na sala</button>
+        <p id="joinError" class="error" role="alert"></p>
+      </form>
+      <p class="hint">Quem compartilha escolhe a janela ou tela no próprio navegador. Para enviar o som do filme, marque “Compartilhar áudio” no seletor.</p>
+    </section>
+
+    <section id="roomView" class="room hidden">
+      <header>
+        <div><p class="eyebrow">SALA</p><h1 id="roomTitle"></h1></div>
+        <div class="header-actions">
+          <button id="copyBtn" class="secondary small" type="button">Copiar convite</button>
+          <span id="memberCount" class="badge"></span>
+          <button id="leaveBtn" class="secondary small" type="button">Sair</button>
+        </div>
+      </header>
+      <div class="notice" aria-live="polite"><span id="statusDot" class="dot"></span><span id="status">Conectando à sala…</span></div>
+      <section id="videos" class="videos" aria-label="Transmissões"></section>
+      <section class="controls">
+        <button id="shareBtn" class="share" type="button">Compartilhar tela</button>
+        <button id="stopBtn" class="secondary hidden" type="button">Parar transmissão</button>
+        <p id="shareHint">Para 1080p, escolha a tela/janela desejada no seletor do navegador. A qualidade final depende da rede e do navegador.</p>
+      </section>
+    </section>
+  </main>
+  <template id="videoTemplate">
+    <article class="video-card">
+      <div class="video-wrap">
+        <video autoplay playsinline></video>
+        <div class="empty-video">Aguardando transmissão</div>
+        <div class="video-actions">
+          <button class="unmute-btn hidden" type="button">🔊 Ativar som</button>
+          <button class="fullscreen-btn hidden" type="button" aria-label="Tela cheia" title="Tela cheia">⛶</button>
+        </div>
+      </div>
+      <footer><span class="name"></span><span class="live hidden">AO VIVO</span></footer>
+    </article>
+  </template>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
