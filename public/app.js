@@ -111,7 +111,7 @@ const QUALITY_PRESETS = {
 const PREFERRED_CODECS = ['video/VP9', 'video/H264']; // melhor qualidade por Mbps que o VP8 padrão
 
 function currentQuality() {
-  return QUALITY_PRESETS[$('#qualitySelect').value] || QUALITY_PRESETS['1080p30'];
+  return QUALITY_PRESETS[$('#qualitySelect').value] || QUALITY_PRESETS['1080p60'];
 }
 
 function videoConstraints(quality) {
