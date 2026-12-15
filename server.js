@@ -64,13 +64,13 @@ io.on('connection', (socket) => {
     if (typeof callback !== 'function') callback = () => {};
     const roomId = clean(payload?.roomId, 32).toLowerCase();
     const nick = clean(payload?.nick, 24);
-    if (!roomId || !nick) return callback({ ok: false, error: 'Informe um apelido e o código da sala (letras, números, espaço, - ou _).' });
+    if (!roomId || !nick) return callback({ ok: false, error: 'Informe seu nome e o código da sala (letras, números, espaço, - ou _).' });
     if (socket.data.roomId) return callback({ ok: false, error: 'Você já está em uma sala.' });
 
     const room = rooms.get(roomId) || new Map();
     if (room.size >= MAX_ROOM_SIZE) return callback({ ok: false, error: 'Esta sala está cheia.' });
     if ([...room.values()].some((value) => value.toLowerCase() === nick.toLowerCase())) {
-      return callback({ ok: false, error: 'Este apelido já está sendo usado na sala.', code: 'nick-taken' });
+      return callback({ ok: false, error: 'Já tem alguém com esse nome na sala. Escolha outro.', code: 'nick-taken' });
     }
 
     const existing = members(roomId);
