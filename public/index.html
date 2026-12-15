@@ -15,8 +15,9 @@
       <p class="intro">Crie uma sala ou entre com um código. Não precisa de conta.</p>
       <form id="joinForm">
         <label>Seu apelido<input id="nick" maxlength="24" autocomplete="nickname" placeholder="Ex.: Ana" required></label>
-        <label>Código da sala<input id="roomId" maxlength="32" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="Ex.: filme-da-noite" required></label>
+        <label>Código da sala <span class="label-hint">(invente um para criar a sala ou use o do convite)</span><input id="roomId" maxlength="32" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="Ex.: filme-da-noite" required></label>
         <button id="joinBtn" type="submit">Entrar na sala</button>
+        <button id="createBtn" class="secondary" type="button">Criar sala nova</button>
         <p id="joinError" class="error" role="alert"></p>
       </form>
       <p class="hint">Quem compartilha escolhe a janela ou tela no próprio navegador. Para enviar o som do filme, marque “Compartilhar áudio” no seletor.</p>

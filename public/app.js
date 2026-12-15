@@ -242,6 +242,19 @@ $('#joinForm').addEventListener('submit', async (event) => {
   $('#roomView').classList.remove('hidden');
 });
 
+$('#createBtn').addEventListener('click', () => {
+  // Gera um código fácil de ditar (sem letras parecidas como l/1, o/0).
+  const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
+  const random = crypto.getRandomValues(new Uint8Array(5));
+  $('#roomId').value = `sala-${[...random].map((n) => alphabet[n % alphabet.length]).join('')}`;
+  if (!$('#nick').value.trim()) {
+    $('#nick').focus();
+    $('#joinError').textContent = 'Agora escreva seu apelido e clique em “Entrar na sala”.';
+    return;
+  }
+  $('#joinForm').requestSubmit();
+});
+
 socket.on('participant-joined', ({ id, nick }) => {
   if (!selfId || id === selfId) return;
   names.set(id, nick);
