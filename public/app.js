@@ -99,9 +99,63 @@ function sendSignal(targetId, data) {
   socket.emit('signal', { targetId, data });
 }
 
+// ---------- Qualidade da transmissão ----------
+// Bitrates parecidos com os de plataformas de stream. Na arquitetura mesh, quem transmite
+// envia uma cópia para cada espectador: 3 espectadores em 1080p60 ≈ 3 × 9 = 27 Mbps de upload.
+const QUALITY_PRESETS = {
+  '720p30': { label: '720p 30fps', width: 1280, height: 720, fps: 30, bitrate: 3_000_000 },
+  '1080p30': { label: '1080p 30fps', width: 1920, height: 1080, fps: 30, bitrate: 6_000_000 },
+  '1080p60': { label: '1080p 60fps', width: 1920, height: 1080, fps: 60, bitrate: 9_000_000 },
+  '1440p60': { label: '1440p 60fps', width: 2560, height: 1440, fps: 60, bitrate: 14_000_000 }
+};
+const PREFERRED_CODECS = ['video/VP9', 'video/H264']; // melhor qualidade por Mbps que o VP8 padrão
+
+function currentQuality() {
+  return QUALITY_PRESETS[$('#qualitySelect').value] || QUALITY_PRESETS['1080p30'];
+}
+
+function videoConstraints(quality) {
+  return { width: { ideal: quality.width }, height: { ideal: quality.height }, frameRate: { ideal: quality.fps, max: quality.fps } };
+}
+
+function preferCodecs(pc, sender) {
+  const transceiver = pc.getTransceivers().find((t) => t.sender === sender);
+  const capabilities = window.RTCRtpReceiver?.getCapabilities?.('video');
+  if (!transceiver?.setCodecPreferences || !capabilities) return;
+  const rank = (codec) => {
+    const index = PREFERRED_CODECS.indexOf(codec.mimeType);
+    return index === -1 ? PREFERRED_CODECS.length : index;
+  };
+  // Só reordena: todos os codecs continuam disponíveis para quem não suporta VP9.
+  const codecs = [...capabilities.codecs].sort((a, b) => rank(a) - rank(b));
+  try { transceiver.setCodecPreferences(codecs); } catch (error) { console.warn('Preferência de codec ignorada', error); }
+}
+
+async function tuneSender(sender) {
+  if (sender.track?.kind !== 'video') return;
+  const quality = currentQuality();
+  const params = sender.getParameters();
+  if (!params.encodings?.length) params.encodings = [{}];
+  Object.assign(params.encodings[0], { maxBitrate: quality.bitrate, maxFramerate: quality.fps, scaleResolutionDownBy: 1, priority: 'high', networkPriority: 'high' });
+  // Quando a rede aperta, mantém a resolução (como o Discord) em vez de borrar a imagem.
+  params.degradationPreference = 'maintain-resolution';
+  try {
+    await sender.setParameters(params);
+  } catch {
+    delete params.degradationPreference;
+    try { await sender.setParameters(params); } catch (error) { console.warn('Não foi possível ajustar a qualidade', error); }
+  }
+}
+
+function tunePeer(peer) {
+  return Promise.all(peer.senders.map((sender) => tuneSender(sender)));
+}
+
 function attachLocalTracks(peer) {
   if (!screenStream || peer.senders.length) return;
   peer.senders = screenStream.getTracks().map((track) => peer.pc.addTrack(track, screenStream));
+  for (const sender of peer.senders) if (sender.track?.kind === 'video') preferCodecs(peer.pc, sender);
+  tunePeer(peer);
 }
 
 function detachLocalTracks(peer) {
@@ -144,6 +198,8 @@ function getPeer(id) {
     // Em vez de derrubar a conexão, tenta reestabelecer o caminho de rede.
     if (pc.iceConnectionState === 'failed') pc.restartIce();
   };
+  // Alguns navegadores só aceitam os parâmetros de qualidade depois da negociação.
+  pc.onsignalingstatechange = () => { if (pc.signalingState === 'stable') tunePeer(peer); };
 
   attachLocalTracks(peer);
   return peer;
@@ -281,14 +337,14 @@ $('#shareBtn').addEventListener('click', async () => {
   }
   try {
     const stream = await navigator.mediaDevices.getDisplayMedia({
-      video: { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 60 } },
+      video: videoConstraints(currentQuality()),
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
       systemAudio: 'include'
     });
     if (screenStream) stopSharing();
     screenStream = stream;
-    // "motion" faz o navegador priorizar fluidez (filme) em vez de nitidez de texto parado.
-    for (const track of stream.getVideoTracks()) if ('contentHint' in track) track.contentHint = 'motion';
+    // "detail" mantém a imagem nítida; "motion" fazia o navegador baixar a resolução ao menor aperto de rede.
+    for (const track of stream.getVideoTracks()) if ('contentHint' in track) track.contentHint = 'detail';
     stream.getVideoTracks()[0]?.addEventListener('ended', stopSharing, { once: true });
     setStream(selfId, stream);
     $('#shareBtn').classList.add('hidden');
@@ -318,6 +374,70 @@ function stopSharing() {
 }
 
 $('#stopBtn').addEventListener('click', stopSharing);
+
+// Trocar a qualidade no meio da transmissão, sem precisar compartilhar de novo.
+try { if (QUALITY_PRESETS[localStorage.getItem('cinema-room-quality')]) $('#qualitySelect').value = localStorage.getItem('cinema-room-quality'); } catch { /* armazenamento indisponível */ }
+$('#qualitySelect').addEventListener('change', async () => {
+  try { localStorage.setItem('cinema-room-quality', $('#qualitySelect').value); } catch { /* armazenamento indisponível */ }
+  const track = screenStream?.getVideoTracks()[0];
+  if (!track) return;
+  try { await track.applyConstraints(videoConstraints(currentQuality())); } catch (error) { console.warn('Resolução não suportada pela fonte', error); }
+  await Promise.all([...peers.values()].map(tunePeer));
+  status(`Qualidade alterada para ${currentQuality().label}.`, true);
+});
+
+// ---------- Indicador de qualidade (resolução · fps · Mbps) ----------
+const lastBytes = new Map(); // chave -> { bytes, time }
+function formatStats(width, height, fps, bitsPerSecond) {
+  const parts = [];
+  if (width && height) parts.push(`${width}×${height}`);
+  if (fps) parts.push(`${Math.round(fps)} fps`);
+  if (bitsPerSecond) parts.push(`${(bitsPerSecond / 1e6).toFixed(1).replace('.', ',')} Mbps`);
+  return parts.join(' · ');
+}
+function rate(key, bytes, time) {
+  const previous = lastBytes.get(key);
+  lastBytes.set(key, { bytes, time });
+  return previous && time > previous.time ? ((bytes - previous.bytes) * 8 * 1000) / (time - previous.time) : 0;
+}
+async function updateStats() {
+  for (const [id, peer] of peers) {
+    const card = cards.get(id);
+    if (!card) continue;
+    let text = '';
+    try {
+      const report = await peer.pc.getStats();
+      report.forEach((entry) => {
+        if (entry.type === 'inbound-rtp' && entry.kind === 'video' && entry.bytesReceived) {
+          text = formatStats(entry.frameWidth, entry.frameHeight, entry.framesPerSecond, rate(`in-${id}`, entry.bytesReceived, entry.timestamp));
+        }
+      });
+    } catch { /* conexão fechada */ }
+    const label = card.querySelector('.stats');
+    label.textContent = text;
+    label.classList.toggle('hidden', !text || !card.classList.contains('is-live'));
+  }
+  // No seu card: o que está sendo enviado para o primeiro espectador.
+  const selfCard = cards.get(selfId);
+  if (selfCard) {
+    let text = '';
+    const peer = [...peers.values()].find((p) => p.senders.length);
+    if (peer && screenStream) {
+      try {
+        const report = await peer.pc.getStats();
+        report.forEach((entry) => {
+          if (entry.type === 'outbound-rtp' && entry.kind === 'video' && entry.bytesSent) {
+            text = `enviando ${formatStats(entry.frameWidth, entry.frameHeight, entry.framesPerSecond, rate('out', entry.bytesSent, entry.timestamp))}`;
+          }
+        });
+      } catch { /* conexão fechada */ }
+    }
+    const label = selfCard.querySelector('.stats');
+    label.textContent = text;
+    label.classList.toggle('hidden', !text);
+  }
+}
+setInterval(updateStats, 2000);
 
 $('#leaveBtn').addEventListener('click', () => {
   stopSharing();

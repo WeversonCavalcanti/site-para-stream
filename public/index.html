@@ -37,7 +37,15 @@
       <section class="controls">
         <button id="shareBtn" class="share" type="button">Compartilhar tela</button>
         <button id="stopBtn" class="secondary hidden" type="button">Parar transmissão</button>
-        <p id="shareHint">Para 1080p, escolha a tela/janela desejada no seletor do navegador. A qualidade final depende da rede e do navegador.</p>
+        <label class="quality">Qualidade
+          <select id="qualitySelect">
+            <option value="720p30">720p 30fps (rede fraca)</option>
+            <option value="1080p30" selected>1080p 30fps (recomendado)</option>
+            <option value="1080p60">1080p 60fps</option>
+            <option value="1440p60">1440p 60fps (internet muito boa)</option>
+          </select>
+        </label>
+        <p id="shareHint">A qualidade pode ser trocada durante a transmissão. Cada espectador recebe uma cópia: com muita gente ou upload fraco, prefira 720p ou 1080p 30fps.</p>
       </section>
     </section>
   </main>
@@ -51,7 +59,7 @@
           <button class="fullscreen-btn hidden" type="button" aria-label="Tela cheia" title="Tela cheia">⛶</button>
         </div>
       </div>
-      <footer><span class="name"></span><span class="live hidden">AO VIVO</span></footer>
+      <footer><span class="name"></span><span class="stats hidden"></span><span class="live hidden">AO VIVO</span></footer>
     </article>
   </template>
   <script src="/socket.io/socket.io.js"></script>

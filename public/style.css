@@ -17,3 +17,7 @@ button:focus-visible{outline:2px solid #c4b5fd;outline-offset:2px}
 .empty-video[hidden]{display:none}
 @media(max-width:600px){.header-actions{flex-direction:row;flex-wrap:wrap;justify-content:flex-end}.room header{flex-direction:column}}
 .label-hint{color:#8f8b99;font-weight:500;font-size:.8rem}
+.quality{display:flex;align-items:center;gap:8px;font-size:.85rem;color:#c9c6d1}
+.quality select{border:1px solid #46434f;border-radius:10px;background:#202026;color:inherit;padding:11px 10px;font:inherit}
+.stats{margin-left:auto;color:#a8a5ae;font-size:.75rem;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(max-width:600px){.quality{flex:1 1 100%}.quality select{flex:1}.stats{font-size:.68rem}}
