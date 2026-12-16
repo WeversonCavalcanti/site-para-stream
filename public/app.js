@@ -1,7 +1,8 @@
 'use strict';
 
 const $ = (selector) => document.querySelector(selector);
-const socket = io();
+// WebSocket direto (mais rápido); se a rede bloquear, cai para long-polling.
+const socket = io({ transports: ['websocket', 'polling'], tryAllTransports: true });
 
 let iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
 const configReady = fetch('/config')
@@ -19,14 +20,86 @@ const names = new Map(); // id -> apelido (inclui você)
 const cards = new Map(); // id -> elemento do card
 
 // ---------- Interface ----------
+let localKind = null; // 'screen' ou 'camera': o que você está transmitindo
+let cameraFacing = 'environment'; // câmera traseira por padrão (para filmar uma TV, por exemplo)
+let pinnedId = null; // transmissão escolhida pelo usuário para ficar em destaque
+let toastTimer = null;
+const canShareScreen = typeof navigator.mediaDevices?.getDisplayMedia === 'function';
+const canUseCamera = typeof navigator.mediaDevices?.getUserMedia === 'function';
+
 function status(text, ready = false) {
   $('#status').textContent = text;
   $('#statusDot').classList.toggle('ready', ready);
+  const toast = $('#toast');
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+  // Mensagens de problema ficam na tela até a situação mudar.
+  if (ready) toastTimer = setTimeout(() => toast.classList.remove('show'), 3500);
+}
+
+function initial(nick) {
+  return Array.from((nick || '?').trim())[0] || '?';
+}
+
+function orderedIds() {
+  return [selfId, ...[...names.keys()].filter((id) => id !== selfId)].filter((id) => id && names.has(id));
+}
+
+function isLive(id) {
+  return Boolean(cards.get(id)?.classList.contains('is-live'));
 }
 
 function updateCount() {
   const total = names.size;
   $('#memberCount').textContent = `${total} pessoa${total === 1 ? '' : 's'}`;
+  $('#sidebarCount').textContent = String(total);
+  renderPeople();
+}
+
+function renderPeople() {
+  const list = $('#peopleList');
+  list.replaceChildren();
+  for (const id of orderedIds()) {
+    const item = document.createElement('li');
+    const avatar = document.createElement('span');
+    avatar.className = 'avatar';
+    avatar.textContent = initial(names.get(id));
+    const name = document.createElement('span');
+    name.className = 'person-name';
+    name.textContent = names.get(id);
+    item.append(avatar, name);
+    if (id === selfId) {
+      const you = document.createElement('span');
+      you.className = 'you';
+      you.textContent = 'você';
+      item.append(you);
+    }
+    if (isLive(id)) {
+      const tag = document.createElement('span');
+      tag.className = 'tag';
+      tag.textContent = 'AO VIVO';
+      item.append(tag);
+    }
+    list.append(item);
+  }
+}
+
+// Coloca uma transmissão em destaque no palco e o resto nas miniaturas, como no Discord/Meet.
+function layout() {
+  const stage = $('#stage');
+  const tiles = $('#tiles');
+  const ids = [selfId, ...[...cards.keys()].filter((id) => id !== selfId)].filter((id) => cards.has(id));
+  let focus = pinnedId && isLive(pinnedId) ? pinnedId : null;
+  if (!focus) focus = ids.find((id) => id !== selfId && isLive(id)) || (isLive(selfId) ? selfId : null);
+  for (const id of ids) {
+    const card = cards.get(id);
+    const target = id === focus ? stage : tiles;
+    if (card.parentElement === target) continue;
+    target.append(card);
+    const video = card.querySelector('video');
+    if (video.srcObject && video.paused) video.play().catch(() => {});
+  }
+  stage.classList.toggle('has-video', Boolean(focus));
 }
 
 function createCard(id, nick, isSelf = false) {
@@ -34,6 +107,7 @@ function createCard(id, nick, isSelf = false) {
   const card = $('#videoTemplate').content.firstElementChild.cloneNode(true);
   card.dataset.id = id;
   card.querySelector('.name').textContent = isSelf ? `${nick} (você)` : nick;
+  card.querySelector('.avatar').textContent = initial(nick);
   const video = card.querySelector('video');
   // Seu próprio preview fica sempre mudo para não tocar o áudio do filme em dobro (eco).
   video.muted = isSelf;
@@ -44,7 +118,13 @@ function createCard(id, nick, isSelf = false) {
   });
   card.querySelector('.fullscreen-btn').addEventListener('click', () => toggleFullscreen(card));
   video.addEventListener('dblclick', () => toggleFullscreen(card));
-  if (isSelf) $('#videos').prepend(card); else $('#videos').append(card);
+  // Clicar numa miniatura ao vivo coloca ela em destaque.
+  card.addEventListener('click', (event) => {
+    if (event.target.closest('button') || card.parentElement?.id !== 'tiles' || !isLive(id)) return;
+    pinnedId = id;
+    layout();
+  });
+  $('#tiles').append(card);
   cards.set(id, card);
   refreshCard(id);
   return card;
@@ -53,19 +133,20 @@ function createCard(id, nick, isSelf = false) {
 function removeCard(id) {
   cards.get(id)?.remove();
   cards.delete(id);
+  if (pinnedId === id) pinnedId = null;
+  layout();
 }
 
 function toggleFullscreen(card) {
-  const wrap = card.querySelector('.video-wrap');
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-  else (wrap.requestFullscreen?.() || card.querySelector('video').webkitEnterFullscreen?.())?.catch?.(() => {});
+  else (card.requestFullscreen?.() || card.querySelector('video').webkitEnterFullscreen?.())?.catch?.(() => {});
 }
 
 function hasLiveVideo(stream) {
   return Boolean(stream && stream.getVideoTracks().some((track) => track.readyState === 'live' && !track.muted));
 }
 
-// Mostra "Aguardando transmissão" ou o vídeo, conforme haja imagem chegando.
+// Mostra o avatar ou o vídeo, conforme haja imagem chegando.
 function refreshCard(id) {
   const card = cards.get(id);
   if (!card) return;
@@ -76,6 +157,8 @@ function refreshCard(id) {
   card.querySelector('.fullscreen-btn').classList.toggle('hidden', !live);
   card.classList.toggle('is-live', live);
   if (!live) card.querySelector('.unmute-btn').classList.add('hidden');
+  layout();
+  renderPeople();
 }
 
 function setStream(id, stream) {
@@ -267,9 +350,7 @@ function joinRoom(nick, roomId, { isRejoin = false } = {}) {
       updateCount();
       const params = new URLSearchParams(location.search);
       if (params.get('sala') !== result.roomId) history.replaceState(null, '', `?sala=${encodeURIComponent(result.roomId)}`);
-      status(screenStream
-        ? 'Você está transmitindo sua tela.'
-        : isRejoin ? 'Reconectado à sala.' : 'Na sala. Escolha “Compartilhar tela” para transmitir.', true);
+      status(isRejoin ? 'Reconectado à sala.' : 'Você entrou na sala.', true);
       resolve(result);
     });
   });
@@ -288,7 +369,7 @@ $('#joinForm').addEventListener('submit', async (event) => {
   }
   const result = await joinRoom(nick, roomId);
   $('#joinBtn').disabled = false;
-  $('#joinBtn').textContent = 'Entrar na sala';
+  $('#joinBtn').textContent = 'Entrar';
   if (!result.ok) {
     $('#joinError').textContent = result.error;
     return;
@@ -305,7 +386,7 @@ $('#createBtn').addEventListener('click', () => {
   $('#roomId').value = `sala-${[...random].map((n) => alphabet[n % alphabet.length]).join('')}`;
   if (!$('#nick').value.trim()) {
     $('#nick').focus();
-    $('#joinError').textContent = 'Agora escreva seu apelido e clique em “Entrar na sala”.';
+    $('#joinError').textContent = 'Agora escreva seu nome e clique em “Entrar”.';
     return;
   }
   $('#joinForm').requestSubmit();
@@ -329,51 +410,127 @@ socket.on('participant-left', ({ id, nick }) => {
   status(`${nick} saiu da sala.`, true);
 });
 
-// ---------- Compartilhamento de tela ----------
-$('#shareBtn').addEventListener('click', async () => {
-  if (!navigator.mediaDevices?.getDisplayMedia) {
-    status('Este navegador não permite compartilhar a tela (comum em celulares). Você ainda pode assistir.');
-    return;
+// ---------- Transmitir tela ou câmera ----------
+function updateBroadcastButtons() {
+  const on = Boolean(screenStream);
+  $('#shareBtn').classList.toggle('hidden', on || !canShareScreen);
+  $('#cameraBtn').classList.toggle('hidden', on || !canUseCamera);
+  $('#stopBtn').classList.toggle('hidden', !on);
+  $('#flipBtn').classList.toggle('hidden', !(on && localKind === 'camera'));
+}
+
+function watchEnded(track) {
+  // O botão "Parar compartilhamento" do próprio navegador encerra a transmissão.
+  track?.addEventListener('ended', () => {
+    if (screenStream && screenStream.getVideoTracks()[0] === track) stopSharing();
+  }, { once: true });
+}
+
+function startBroadcast(stream, kind) {
+  if (screenStream) stopSharing({ silent: true });
+  screenStream = stream;
+  localKind = kind;
+  // Tela: "detail" mantém a imagem nítida. Câmera: "motion" prioriza movimento fluido.
+  for (const track of stream.getVideoTracks()) if ('contentHint' in track) track.contentHint = kind === 'screen' ? 'detail' : 'motion';
+  watchEnded(stream.getVideoTracks()[0]);
+  setStream(selfId, stream);
+  cards.get(selfId)?.classList.toggle('is-mirrored', kind === 'camera' && cameraFacing === 'user');
+  updateBroadcastButtons();
+  for (const id of names.keys()) {
+    if (id === selfId) continue;
+    attachLocalTracks(getPeer(id)); // dispara renegociação automática
   }
+}
+
+$('#shareBtn').addEventListener('click', async () => {
+  if (!canShareScreen) return;
   try {
     const stream = await navigator.mediaDevices.getDisplayMedia({
       video: videoConstraints(currentQuality()),
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
       systemAudio: 'include'
     });
-    if (screenStream) stopSharing();
-    screenStream = stream;
-    // "detail" mantém a imagem nítida; "motion" fazia o navegador baixar a resolução ao menor aperto de rede.
-    for (const track of stream.getVideoTracks()) if ('contentHint' in track) track.contentHint = 'detail';
-    stream.getVideoTracks()[0]?.addEventListener('ended', stopSharing, { once: true });
-    setStream(selfId, stream);
-    $('#shareBtn').classList.add('hidden');
-    $('#stopBtn').classList.remove('hidden');
-    for (const id of names.keys()) {
-      if (id === selfId) continue;
-      attachLocalTracks(getPeer(id)); // dispara renegociação automática
-    }
+    startBroadcast(stream, 'screen');
     status(stream.getAudioTracks().length
       ? 'Você está transmitindo sua tela com som.'
-      : 'Você está transmitindo sua tela (sem som: marque “Compartilhar áudio” no seletor para enviar o som).', true);
+      : 'Transmitindo sem som. Para enviar o som, compartilhe uma aba e marque “Compartilhar áudio”.', true);
   } catch (error) {
-    if (error.name !== 'NotAllowedError') status('Não foi possível iniciar o compartilhamento.');
+    if (error.name !== 'NotAllowedError') status('Não foi possível iniciar o compartilhamento de tela.');
   }
 });
 
-function stopSharing() {
+function cameraConstraints(facing) {
+  const quality = currentQuality();
+  return { facingMode: { ideal: facing }, width: { ideal: quality.width }, height: { ideal: quality.height }, frameRate: { ideal: quality.fps } };
+}
+
+$('#cameraBtn').addEventListener('click', async () => {
+  if (!canUseCamera) return;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: cameraConstraints(cameraFacing), audio: true });
+    startBroadcast(stream, 'camera');
+    status('Você está transmitindo sua câmera.', true);
+  } catch (error) {
+    status(error.name === 'NotAllowedError'
+      ? 'O acesso à câmera foi negado. Libere a câmera nas configurações do navegador.'
+      : 'Não foi possível abrir a câmera.');
+  }
+});
+
+// Alterna entre câmera traseira e frontal sem interromper a transmissão.
+$('#flipBtn').addEventListener('click', async () => {
+  if (!screenStream || localKind !== 'camera') return;
+  const next = cameraFacing === 'user' ? 'environment' : 'user';
+  const oldTrack = screenStream.getVideoTracks()[0];
+  oldTrack?.stop(); // muitos celulares não abrem duas câmeras ao mesmo tempo
+  let newTrack;
+  try {
+    newTrack = (await navigator.mediaDevices.getUserMedia({ video: cameraConstraints(next) })).getVideoTracks()[0];
+    cameraFacing = next;
+  } catch {
+    try {
+      newTrack = (await navigator.mediaDevices.getUserMedia({ video: cameraConstraints(cameraFacing) })).getVideoTracks()[0];
+      status('Este aparelho não tem outra câmera disponível.');
+    } catch {
+      stopSharing();
+      status('A câmera parou de responder.');
+      return;
+    }
+  }
+  if (oldTrack) screenStream.removeTrack(oldTrack);
+  screenStream.addTrack(newTrack);
+  if ('contentHint' in newTrack) newTrack.contentHint = 'motion';
+  watchEnded(newTrack);
+  for (const peer of peers.values()) {
+    for (const sender of peer.senders) {
+      if (sender.track === oldTrack || sender.track?.kind === 'video') await sender.replaceTrack(newTrack).catch(() => {});
+    }
+  }
+  const card = cards.get(selfId);
+  if (card) {
+    const video = card.querySelector('video');
+    video.srcObject = null;
+    video.srcObject = screenStream;
+    video.play().catch(() => {});
+    card.classList.toggle('is-mirrored', cameraFacing === 'user');
+    refreshCard(selfId);
+  }
+});
+
+function stopSharing({ silent = false } = {}) {
   if (!screenStream) return;
   const stream = screenStream;
   screenStream = null;
+  localKind = null;
   for (const peer of peers.values()) detachLocalTracks(peer); // avisa os outros via renegociação
   stream.getTracks().forEach((track) => track.stop());
+  cards.get(selfId)?.classList.remove('is-mirrored');
   setStream(selfId, null);
-  $('#shareBtn').classList.remove('hidden');
-  $('#stopBtn').classList.add('hidden');
-  status('Transmissão encerrada.', true);
+  updateBroadcastButtons();
+  if (!silent) status('Transmissão encerrada.', true);
 }
 
-$('#stopBtn').addEventListener('click', stopSharing);
+$('#stopBtn').addEventListener('click', () => stopSharing());
 
 // Trocar a qualidade no meio da transmissão, sem precisar compartilhar de novo.
 try { if (QUALITY_PRESETS[localStorage.getItem('cinema-room-quality')]) $('#qualitySelect').value = localStorage.getItem('cinema-room-quality'); } catch { /* armazenamento indisponível */ }
@@ -440,7 +597,10 @@ async function updateStats() {
 setInterval(updateStats, 2000);
 
 $('#leaveBtn').addEventListener('click', () => {
-  stopSharing();
+  stopSharing({ silent: true });
+  pinnedId = null;
+  $('#sidebar').classList.remove('open');
+  $('#toast').classList.remove('show');
   socket.emit('leave-room');
   resetRoomState();
   selfId = null;
@@ -485,7 +645,27 @@ socket.on('connect_error', () => {
   else $('#joinError').textContent = 'Não foi possível conectar ao servidor.';
 });
 
+// Lista de pessoas: painel fixo no computador, gaveta no celular.
+const compactScreen = window.matchMedia('(max-width: 900px)');
+$('#peopleBtn').addEventListener('click', () => {
+  let open;
+  if (compactScreen.matches) open = $('#sidebar').classList.toggle('open');
+  else open = !$('.room-body').classList.toggle('no-sidebar');
+  $('#peopleBtn').setAttribute('aria-expanded', String(open));
+});
+$('.room-main').addEventListener('click', () => {
+  if (!$('#sidebar').classList.contains('open')) return;
+  $('#sidebar').classList.remove('open');
+  $('#peopleBtn').setAttribute('aria-expanded', 'false');
+});
+
 // ---------- Preenchimento inicial ----------
+updateBroadcastButtons();
+if (!canShareScreen) {
+  $('#stageEmptyText').textContent = canUseCamera
+    ? 'Navegadores de celular não permitem compartilhar a tela. Você pode assistir quando alguém transmitir pelo computador ou tocar em “Câmera” para transmitir a câmera.'
+    : 'Este navegador não permite transmitir. Você pode assistir quando alguém transmitir.';
+}
 try { $('#nick').value = localStorage.getItem('cinema-room-nick') || ''; } catch { /* armazenamento indisponível */ }
 const invitedRoom = new URLSearchParams(location.search).get('sala');
 if (invitedRoom) $('#roomId').value = invitedRoom;
