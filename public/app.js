@@ -1,7 +1,8 @@
 'use strict';
 
 const $ = (selector) => document.querySelector(selector);
-const socket = io();
+// WebSocket direto (mais rápido); se a rede bloquear, cai para long-polling.
+const socket = io({ transports: ['websocket', 'polling'], tryAllTransports: true });
 
 let iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
 const configReady = fetch('/config')

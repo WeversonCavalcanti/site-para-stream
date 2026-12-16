@@ -7,7 +7,20 @@
   <meta name="description" content="Assista filmes com seus amigos ao vivo: crie uma sala, compartilhe a aba do filme e todo mundo assiste junto, sem instalar nada.">
   <title>Cinema Room</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23f5a524'/%3E%3Cpath d='M12 9.5v13l11-6.5z' fill='%23111214'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="canonical" href="__ORIGIN__/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Cinema Room">
+  <meta property="og:title" content="Cinema Room: assista filmes com seus amigos">
+  <meta property="og:description" content="Crie uma sala, compartilhe a aba do filme e todo mundo assiste junto, com som. Sem instalar nada.">
+  <meta property="og:url" content="__ORIGIN__/">
+  <meta property="og:image" content="__ORIGIN__/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preload" href="/socket.io/socket.io.min.js" as="script">
+  <link rel="stylesheet" href="/style.css?v=__ASSET_V__">
 </head>
 <body>
   <svg width="0" height="0" class="sprite" aria-hidden="true">
@@ -139,7 +152,7 @@
     </article>
   </template>
 
-  <script src="/socket.io/socket.io.js"></script>
-  <script src="app.js"></script>
+  <script src="/socket.io/socket.io.min.js" defer></script>
+  <script src="/app.js?v=__ASSET_V__" defer></script>
 </body>
 </html>
